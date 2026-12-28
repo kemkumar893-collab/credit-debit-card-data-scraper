@@ -126,6 +126,8 @@ def join_unique(values, max_items=12):
 def extract_fees(lines):
     fees = {"annual_fee": NA, "joining_fee": NA, "renewal_fee": NA}
     for _, text in lines:
+        if "registration" in text.lower():
+            continue
         for match in FEE_RE.finditer(text):
             for label in re.findall(LABEL, match["labels"], re.I):
                 key = f"{label.lower()}_fee"
@@ -140,7 +142,7 @@ def extract_fees(lines):
         t for _, t in lines
         if re.search(r"waive|reversal|lifetime free|free (?:by|on|with)\b", t, re.I)
         and re.search(r"fee|membership|lifetime free", t, re.I)
-        and re.search(r"spend|lifetime free", t, re.I)
+        and re.search(r"spen[dt]|lifetime free", t, re.I)
         and not re.search(r"fuel|surcharge", t, re.I)
         and len(t) < 350
     ]
