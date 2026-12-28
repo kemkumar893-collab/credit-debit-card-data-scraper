@@ -1,180 +1,41 @@
+"""Order the fields, fill gaps honestly and write CSV, JSON and summary."""
 
-import csv
 import json
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 
-BASE_DIR = Path(__file__).resolve().parent
-OUTPUT_DIR = BASE_DIR / "output"
+from extractors import NA
 
-INPUT_FILE = OUTPUT_DIR / "hdfc_cards.csv"
-OUTPUT_CSV = OUTPUT_DIR / "processed_cards.csv"
-OUTPUT_JSON = OUTPUT_DIR / "processed_cards.json"
-SUMMARY_JSON = OUTPUT_DIR / "summary.json"
+OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 
-
-def clean_text(value):
-    if not value:
-        return "Not available"
-
-    return " ".join(str(value).split())
+FIELDS = [
+    "bank_name", "card_name", "card_type", "network", "description",
+    "annual_fee", "joining_fee", "renewal_fee", "fee_waiver_condition",
+    "benefits", "cashback", "reward_points", "lounge_access", "insurance",
+    "transaction_limits", "eligibility", "other_charges",
+    "detail_url", "fee_source_url", "source_url", "scrape_status", "scraped_on",
+]
 
 
-def get_value(row, possible_names):
-    for name in possible_names:
-        value = row.get(name)
+def save_outputs(cards):
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    table = pd.DataFrame(cards).reindex(columns=FIELDS).fillna(NA)
+    table = table.drop_duplicates(subset=["card_name", "card_type"])
 
-        if value and str(value).strip():
-            return clean_text(value)
-
-    return "Not available"
-
-
-def process_cards():
-
-    if not INPUT_FILE.exists():
-        raise FileNotFoundError(
-            "Raw card CSV not found. Run the scraper first."
-        )
-
-    processed_cards = []
-    seen_cards = set()
-
-    with open(
-        INPUT_FILE,
-        "r",
-        encoding="utf-8-sig",
-        newline=""
-    ) as file:
-
-        reader = csv.DictReader(file)
-
-        for row in reader:
-
-            card = {
-                "bank_name": get_value(
-                    row, ["bank_name", "bank"]
-                ),
-                "card_name": get_value(
-                    row, ["card_name", "name"]
-                ),
-                "card_type": get_value(
-                    row, ["card_type", "type"]
-                ).title(),
-                "annual_fee": get_value(
-                    row, ["annual_fee", "fee"]
-                ),
-                "description": get_value(
-                    row, ["description", "card_description"]
-                ),
-                "benefits": get_value(
-                    row, ["benefits", "benefit"]
-                ),
-                "badge": get_value(
-                    row, ["badge", "tag"]
-                ),
-                "detail_url": get_value(
-                    row, ["detail_url"]
-                ),
-                "source_url": get_value(
-                    row, ["source_url"]
-                )
-            }
-
-            if card["card_name"] == "Not available":
-                continue
-
-            unique_key = (
-                card["bank_name"].lower(),
-                card["card_name"].lower(),
-                card["card_type"].lower()
-            )
-
-            if unique_key in seen_cards:
-                continue
-
-            seen_cards.add(unique_key)
-            processed_cards.append(card)
-
-    if not processed_cards:
-        raise ValueError(
-            "No valid card records found."
-        )
-
-    fieldnames = list(processed_cards[0].keys())
-
-    with open(
-        OUTPUT_CSV,
-        "w",
-        encoding="utf-8-sig",
-        newline=""
-    ) as file:
-
-        writer = csv.DictWriter(
-            file,
-            fieldnames=fieldnames
-        )
-
-        writer.writeheader()
-        writer.writerows(processed_cards)
-
-    with open(
-        OUTPUT_JSON,
-        "w",
-        encoding="utf-8"
-    ) as file:
-
-        json.dump(
-            processed_cards,
-            file,
-            indent=4,
-            ensure_ascii=False
-        )
-
-    credit_count = sum(
-        1 for card in processed_cards
-        if card["card_type"].lower() == "credit"
-    )
-
-    debit_count = sum(
-        1 for card in processed_cards
-        if card["card_type"].lower() == "debit"
-    )
+    table.to_csv(OUTPUT_DIR / "hdfc_cards.csv", index=False, encoding="utf-8-sig")
+    table.to_json(OUTPUT_DIR / "hdfc_cards.json", orient="records", indent=4, force_ascii=False)
 
     summary = {
         "bank": "HDFC Bank",
-        "total_cards": len(processed_cards),
-        "credit_cards": credit_count,
-        "debit_cards": debit_count,
-        "processed_on": datetime.now().strftime(
-            "%d-%m-%Y %H:%M:%S"
-        )
+        "total_cards": len(table),
+        "credit_cards": int((table.card_type == "Credit").sum()),
+        "debit_cards": int((table.card_type == "Debit").sum()),
+        "detail_pages_found": int((table.scrape_status == "ok").sum()),
+        "fees_pages_found": int((table.fee_source_url != NA).sum()),
+        "fields_filled": {f: int((table[f] != NA).sum()) for f in FIELDS[3:17]},
+        "processed_on": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
-
-    with open(
-        SUMMARY_JSON,
-        "w",
-        encoding="utf-8"
-    ) as file:
-
-        json.dump(
-            summary,
-            file,
-            indent=4
-        )
-
-    print("\n========== DATA PROCESSING SUMMARY ==========")
-    print("Total unique cards:", len(processed_cards))
-    print("Credit cards:", credit_count)
-    print("Debit cards:", debit_count)
-
-    print("\nProcessed CSV:", OUTPUT_CSV)
-    print("Processed JSON:", OUTPUT_JSON)
-    print("Summary JSON:", SUMMARY_JSON)
-
-    return processed_cards
-
-
-if __name__ == "__main__":
-    process_cards()
+    (OUTPUT_DIR / "summary.json").write_text(json.dumps(summary, indent=4), encoding="utf-8")
+    print("\n" + json.dumps(summary, indent=4))

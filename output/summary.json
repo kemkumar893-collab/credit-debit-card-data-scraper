@@ -1,7 +1,25 @@
 {
     "bank": "HDFC Bank",
-    "total_cards": 76,
-    "credit_cards": 49,
+    "total_cards": 75,
+    "credit_cards": 48,
     "debit_cards": 27,
-    "processed_on": "26-12-2026 18:53:06"
+    "detail_pages_found": 73,
+    "fees_pages_found": 56,
+    "fields_filled": {
+        "network": 24,
+        "description": 69,
+        "annual_fee": 61,
+        "joining_fee": 36,
+        "renewal_fee": 31,
+        "fee_waiver_condition": 40,
+        "benefits": 75,
+        "cashback": 59,
+        "reward_points": 71,
+        "lounge_access": 64,
+        "insurance": 51,
+        "transaction_limits": 31,
+        "eligibility": 54,
+        "other_charges": 59
+    },
+    "processed_on": "2026-12-29T04:58:12+05:30"
 }
